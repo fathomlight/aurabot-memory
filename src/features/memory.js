@@ -1001,7 +1001,7 @@ const relationHas = (r, qq, names = []) => String(r.subjQq || '') === String(qq)
 
 // ---------------- 记忆压缩：细节淡化 → 长期印象 ----------------
 /** 压缩参数：每次整理最多调几次模型（成本上限）、每簇最少/最多几条、印象长度与敏感词。 */
-export const COMPRESS = { maxCallsPerRun: 2, minItems: 4, maxItems: 8, minChars: 8, maxChars: 120 }
+export const COMPRESS = { maxCallsPerRun: 2, minItems: 4, maxItems: 8, minChars: 8, maxChars: 120, keepImportance: 0.75 }
 const COMPRESS_SENSITIVE = /密码|口令|验证码|token|api.?key|secret|身份证|银行卡/i
 
 /**
@@ -1018,6 +1018,11 @@ export function compressionClusters (items, { now = Date.now(), afterDays = 14, 
   for (const m of Array.isArray(items) ? items : []) {
     if (!m || !isCurrent(m, now) || m.kind === 'seen' || m.compressedAt || m.followUp) continue
     if (isPermanentTier(m.tier) || m.source === 'abstract') continue
+    // 重要的事不压成笼统印象：重要度高、或档位是「重要」（tier 3，90 天）的，留原话。
+    // 压缩一发生，原件就标成失效、召回不到了——「周三手术」被概括成「身体不太好」，是把具体丢了。
+    // 注意档位编号不代表重要程度：4 是短暂、5 是小事，照压；3 才是重要。
+    if ((Number(m.importance) || 0) >= COMPRESS.keepImportance) continue
+    if (m.tier === 3) continue
     if (!['auto', 'event', 'diary'].includes(String(m.source || ''))) continue
     const at = saidTime(m) || 0
     if (!at || at > cutoff) continue
@@ -3308,6 +3313,8 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
 
   function canCompressFact(item, now) {
     if (!rememberedItem(item) || !tierExpired(item, now)) return false
+    // 这条路径是删原件、只留摘要：重要度高的一律不动，宁可占着位置。
+    if ((Number(item.importance) || 0) >= COMPRESS.keepImportance) return false
     const id = String(item.chatId || '')
     const about = String(item.about || '')
     const group = item.scope === 'group'
@@ -4099,7 +4106,7 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
     buildAssoc,
     // 只读向量接口，给「记忆中枢 / 星图」这类扩展用（没开向量检索时是 null）
     vector,
-    add, addEvent, recentEvents, update, remove, restore, recall, recallAsync, contextFor, recentContextFor, speakerContextFor, consolidate, tick, topicScore, compressDetails, importCandidates, importCommit,
+    add, addEvent, recentEvents, update, remove, restore, recall, recallAsync, contextFor, recentContextFor, speakerContextFor, consolidate, tick, topicScore, compressDetails, compressOld, importCandidates, importCommit,
     // 一条记忆的来龙去脉：现在的说法、被改过几次、什么时候开始/结束有效。
     // update() 会把旧说法塞进 m.history（最多留 3 条），这里只读不改。
     history: (id) => {
@@ -4121,6 +4128,25 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
         validUntil: validUntilOf(m) || null,
         revisions: (m.history || []).map((h) => ({ ...h })),
       }
+    },
+    // 长期印象的原文：压缩时源条目标了失效但没删，这里能翻回去看细节。
+    // 传 abstract 的 id → 返回被它概括的那几条原话；传被压缩条目的 id → 返回它被并进了哪条印象。
+    expand: (id) => {
+      const s = load()
+      const m = s.items.find((x) => String(x.id) === String(id || ''))
+      if (!m) return null
+      if (Array.isArray(m.abstractOf) && m.abstractOf.length) {
+        return s.items.filter((x) => m.abstractOf.includes(String(x.id))).map((x) => ({
+          id: x.id,
+          text: x.text,
+          at: x.at,
+          about: x.about || '',
+          validFrom: validFromOf(x) || null,
+          validUntil: validUntilOf(x) || null,
+        }))
+      }
+      const up = m.compressedInto ? s.items.find((x) => String(x.id) === String(m.compressedInto)) : null
+      return up ? [{ id: up.id, text: up.text, at: up.at, abstractOf: up.abstractOf || [] }] : null
     },
     deletePerson, setNoMemory, remembers, isAcquainted,
     personaOverview, personaGraph, platformStats, recommendations, personaPerson, personaNotes, savePersonaPerson, personTags, dislikes, chats, saveChat, gists, timeline, deleteGist, saveRelation, deleteRelation, lookupPerson, lookupChat,

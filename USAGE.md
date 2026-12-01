@@ -239,6 +239,8 @@ store.vectorStatus() / vectorTest() / vectorSync() / vectorReset()
 store.buildAssoc()                           // 重建联想边
 store.topicScore(text)
 store.history(id)                            // 一条记忆的来龙去脉
+store.expand(id)                             // 长期印象的原文 / 某条被并进了哪条印象
+store.compressDetails() / store.compressOld() // 手动跑一次压缩（整理时本来也会跑）
 ```
 
 **查一条记忆的过去**
@@ -251,6 +253,15 @@ store.history('7e7d3f44')
 ```
 
 `update()` 改说法时会把旧文本留进 `revisions`，最多三条；整理时模型改写的也一样留。想知道「这条当初到底是怎么说的」，查这里。
+
+**翻出被压缩的原文**
+
+```js
+store.expand('3b9e01ac')
+// → [{ id, text: '主人周三要做手术，提前一天禁食', at, validFrom, validUntil }, ...]
+```
+
+整理会把一簇旧事压成一条印象，原件标成失效、不再参与召回。`expand` 传印象 id → 返回被它概括的那几条原话；传一条被压条目的 id → 返回它被并进了哪条印象。旧事实被压成摘要（gist）的那条路会把原件删掉，所以压缩时原文一起存在 `originTexts` 里，传 gist 的 id 也能翻回来。压缩只概括不备份，具体日期和数字本来就在概括里丢了，原文只能从这儿拿。
 
 ---
 
@@ -271,6 +282,8 @@ store.history('7e7d3f44')
 ```
 
 关键点：**墓碑不是删除**。被推翻的事还在库里，只是不再参与召回；`restore` 能拉回来。
+
+压缩也不是。细碎的旧事会被并成一条「长期印象」，原件标失效但留着，`expand(印象id)` 能翻回原话；旧事实压成摘要时原件会删，但原文跟着摘要存进 `originTexts`，`expand(gistId)` 一样能翻。重要度高（默认 ≥ 0.75）或档位是「重要」（tier 3）的条目不参与压缩——「周三要做手术」这种不该被概括成「身体不太好」，宁可让它占着位置。
 
 ---
 
