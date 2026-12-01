@@ -16,7 +16,8 @@ const dir = () => dataDir('personas')
 
 // 2026-11-15：她自己写的账本接进提示词。她本人定的：只接第一、二、四节，第三节（正在长的）留着她自己翻。
 // 文件在她自己手里（fs 工具能改），按 mtime 缓存——她改完下一轮就生效，不用再经过谁。
-const LEDGER = join(AURABOT_HOME, 'keep', '穗穗自己的规矩.md')
+// 可选：一份「她自己的规矩」Markdown，会被拼进人格提示。开源版用通用名，部署里按需改，或用环境变量 AURABOT_LEDGER 指定。
+const LEDGER = join(AURABOT_HOME, 'keep', process.env.AURABOT_LEDGER || 'keeper.md')
 let ledgerCache = { at: -1, text: '' }
 export function ledgerPrompt() {
   try {
