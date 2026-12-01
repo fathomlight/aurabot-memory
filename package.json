@@ -1,0 +1,34 @@
+{
+  "name": "aurabot-memory",
+  "version": "0.1.0",
+  "description": "Aurabot 的记忆系统：记事、想起、每日整理、遗忘与记忆星图（从完整插件抽出）",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/features/memory.js",
+  "scripts": {
+    "demo": "node examples/demo.mjs",
+    "demo:host": "node examples/host-demo.mjs",
+    "check": "node examples/api-check.mjs"
+  },
+  "exports": {
+    ".": "./src/features/memory.js",
+    "./module": "./src/modules/memory/index.js",
+    "./graph": "./src/features/memory-graph.js"
+  },
+  "files": [
+    "src",
+    "examples",
+    "README.md",
+    "USAGE.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "memory",
+    "llm-agent",
+    "dsh-plugin",
+    "aurabot"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
