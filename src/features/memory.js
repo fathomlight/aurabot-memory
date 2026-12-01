@@ -3425,7 +3425,7 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
         out = await askModel(dsh, {
         module: 'memory',
           cfg: getConfig(),
-          system: `你是「${selfName(getConfig())}」。下面是你记得的一些具体的事（带时间）。请把它们概括成 1~2 句「长期印象」——更像人对另一个人的关系和感受的总结（例如「主人很疼你，总惦记你爱吃的东西」），而不是流水账。只依据给出的内容，不要编造没发生的事，不要写具体日期、数字、金额；语气自然。只输出 JSON：{"text":"..."}`,
+          system: `你是「${selfName(getConfig())}」。下面是你记得的一些具体的事（带时间）。请把它们概括成 1~2 句「长期印象」——更像人对另一个人的关系和感受的总结（例如「主人很疼你，总惦记你爱吃的东西」），而不是流水账。只依据给出的内容，不要编造没发生的事，不要写具体日期、数字、金额；但如果里面有一件事她当时说得很郑重（身体、承诺、重要的安排），把「是什么事」留在句子里，别只剩感受。语气自然。只输出 JSON：{"text":"..."}`,
           text: cluster.items.map((m) => `- [${whenText(saidTime(m), now)}] ${m.aboutName ? '[' + m.aboutName + '] ' : ''}${m.text}`).join('\n'),
           maxTokens: 400,
           temperature: 0.3,
