@@ -185,12 +185,21 @@ store.restore(id)                            // 从墓碑恢复
 ### 读取与召回
 
 ```js
-store.recall(query, { limit, about, onlyAbout, requireAbout, where, context, period })
+store.recall(query, { limit, about, onlyAbout, requireAbout, where, context, period, asOf })
 // → [{ it, score, assocOf? }, ...]
 store.recallAsync(query, opts)               // 走向量 + 重排的版本
 store.list('')                               // 全部（筛选条件传 prepare 认识的结构）
 store.page('', { limit: 60, offset: 0 })     // 分页
 ```
+
+**按日期回忆**：`asOf` 传一个日期，就站在那一天看记忆——当时还没发生的不出现，当时已经失效的会出现。
+
+```js
+store.recall('减脂 主食', { asOf: '2026-10-15' })   // 回到十月，那时她还在减脂
+store.recall('减脂 主食', { asOf: '2026-11-20' })   // 十一月，已经是「恢复正常吃饭」那条
+```
+
+不传就是现在。过期、作废、「去年/上个月」这类相对时间窗，都以 `asOf` 为基准。
 
 ### 每轮聊天用这两个
 
@@ -229,7 +238,19 @@ store.setInsights(key, list)
 store.vectorStatus() / vectorTest() / vectorSync() / vectorReset()
 store.buildAssoc()                           // 重建联想边
 store.topicScore(text)
+store.history(id)                            // 一条记忆的来龙去脉
 ```
+
+**查一条记忆的过去**
+
+```js
+store.history('7e7d3f44')
+// → { id, text, about, tier, importance,
+//     validFrom, validUntil, supersededBy, invalidAt,
+//     revisions: [{ text: '改之前是怎么说的', at }] }
+```
+
+`update()` 改说法时会把旧文本留进 `revisions`，最多三条；整理时模型改写的也一样留。想知道「这条当初到底是怎么说的」，查这里。
 
 ---
 
@@ -296,7 +317,15 @@ store.topicScore(text)
 
 ## 9. 还能优化什么
 
-按「值不值得动」排：
+这一版从主流系统各拿了一样东西：
+
+- **as-of 查询**（Zep 的 bi-temporal 思路）：`recall(q, { asOf })` 站在某一天看记忆，当时没发生的不出现、当时已失效的会出现
+- **变更留痕**（Mem0 的 history 思路）：`history(id)` 能查到这条记忆改之前的几种说法
+- **小库阈值自适应**：20 条以下放宽 BM25 门槛——不然新库一个词半库都有，idf 上不去，问什么都搜不到
+
+没拿的：图遍历、多租户、MCP。陪伴场景用不上，加上去只是让包变重。
+
+剩下的，按「值不值得动」排：
 
 1. **拆 `memory.js`（4220 行 / 247 KB）——不建议动。** 它靠闭包共享状态，拆文件要么传一堆参数，要么造一个上帝对象。现在的分界线是对的：核心一个文件，落盘、向量、星图、规则各自独立。
 2. **补自动化测试——值得做。** 现在 `api-check.mjs` 是手跑的。把它改成断言式（失败 `process.exit(1)`）就能进 CI。

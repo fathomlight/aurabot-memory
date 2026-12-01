@@ -379,7 +379,11 @@ export function search(idx, query, o = {}) {
     scored.push({ it, score, relevance, impEff, recency, freq, keyword: s, vector, aboutOnly, why: why.sort((x, y) => y[1] - x[1]).slice(0, 3).map((w) => w[0]).concat(aboutHit ? ['（关于这个人）'] : [], vector !== undefined ? ['（语义相关）'] : []) })
   }
   // 关键词名次始终从关键词候选里算，向量候选不能改变原本的关键词排序。
-  const hits = scored.filter((x) => (x.keyword > 0 || (o.allowAboutOnly && x.aboutOnly)) && x.score >= (o.minScore ?? 0.35))
+  // 门槛跟着库的规模走：库里只有几十条时，一个词可能一半条目都有，idf 天生就低，
+  // BM25 分数上不去——固定 0.35 会让刚接好的库「问什么都搜不到」。
+  // 20 条以下放宽到 0.05，相关性仍由 keyword > 0 和上面的 relevance 门槛兜底。
+  const minScore = o.minScore ?? (idx.N < 20 ? 0.05 : 0.35)
+  const hits = scored.filter((x) => (x.keyword > 0 || (o.allowAboutOnly && x.aboutOnly)) && x.score >= minScore)
   // 候选池内归一到 [0,1] 再按 0.5/0.25/0.2/0.05 加权（Generative Agents 的口径）。
   // 两端裁 5%：一条离群候选不至于把其余几十条压成一条平线。
   // 重要度/时效只映射到 [0.5,1]：这两项是加减分项，不该凭池子里的相对名次
@@ -1444,6 +1448,11 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
     if (Object.hasOwn(patch, 'tier')) m.tier = patch.tier
     // 面板只允许取消，不能绕过提炼的来源和重要程度检查创建跟进。
     if (patch.followUp === null) delete m.followUp
+    // 改说法之前，把旧说法留一笔（最多留 3 条），和整理时 revise() 的做法一致。
+    // 以前 update() 是直接覆盖，history 永远是空的——「这条当初说的是什么」查不到。
+    if (patch.text !== undefined && String(patch.text) !== String(m.text || '')) {
+      m.history = [...(m.history || []), { text: m.text, at: saidTime(m) }].slice(-3)
+    }
     for (const k of ['text', 'about', 'aboutName', 'tags', 'importance']) if (patch[k] !== undefined) m[k] = patch[k]
     if (m.followUp && !followUpPerson(m, getConfig())) delete m.followUp
     for (const key of ['validFrom', 'validUntil']) if (Object.hasOwn(patch, key)) {
@@ -1683,7 +1692,11 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
     storage.save(s)
   }
 
-  function recall(query, { about, limit, where = '', context = '', onlyAbout, preferPersonal, requireAbout, shown = true, groupChatId = '', includeGroup = false, excludeAbout = '', vectorHits, period } = {}) {
+  function recall(query, { about, limit, where = '', context = '', onlyAbout, preferPersonal, requireAbout, shown = true, groupChatId = '', includeGroup = false, excludeAbout = '', vectorHits, period, asOf } = {}) {
+    // asOf：按「那一天」的视角回忆。不传就是现在。
+    // 传了之后，过期/失效的判定、「去年」「上个月」这类相对时间窗，都以它为准。
+    const asOfTime = asOf === undefined || asOf === null || asOf === '' ? null : (typeof asOf === 'number' ? asOf : Date.parse(String(asOf)))
+    const viewNow = Number.isFinite(asOfTime) && asOfTime > 0 ? asOfTime : null
     const max = limit ?? getConfig().memory.recallCount
     const prefer = (preferPersonal ?? (getConfig().memory?.preferPersonal !== false)) && !EVENT_QUERY.test(String(query || ''))
     const agreementQuery = AGREEMENT_QUERY.test(String(query || ''))
@@ -1731,7 +1744,7 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
     const memoryCfg = getConfig().memory
     const assocOn = memoryCfg.assoc?.enabled !== false && memoryCfg.vector?.enabled !== false && memoryCfg.enabled !== false
     // beta 侧新增：minRelevance 门槛、preferPersonal 偏好、显式 period（工具/面板定点查时不再猜时间）
-    const options = { minRelevance: getConfig().memory.recallMinRelevance ?? 0, recencyHalfLifeDays: getConfig().memory.recallHalfLifeDays ?? 14, allowSeen: /(看了|刷到|刷了|贴吧|抖音|b站|视频|逛|看什么)/.test(String(query || '')), allowAboutOnly: agreementQuery, preferPersonal: prefer, period: period ?? pastWindow(query, Date.now(), memoryCfg.recallTriggers), about, onlyAbout, requireAbout, gistChatId: /^(private|group):/.test(id) && (!id.startsWith('group:') || getConfig().memory.groupMemory !== false) ? id : '', ownerScope: !socialScope, scopeChatId: socialScope ? id : '', groupChatId: getConfig().memory.groupMemory !== false && id === groupChatId && id.startsWith('group:') ? id : '', includeGroup: getConfig().memory.groupMemory !== false && includeGroup && ownerPrivate, excludeAbout: excluded, rrf: getConfig().memory.searchRrf !== false, assoc: assocOn, assocLimit: memoryCfg.assoc?.recall ?? ASSOC_RECALL_LIMIT, assocHops: memoryCfg.assoc?.hops ?? ASSOC_HOPS, assocHopDecay: memoryCfg.assoc?.hopDecay ?? ASSOC_HOP_DECAY, assocMap: assocOn ? (load().assoc || null) : null }
+    const options = { minRelevance: getConfig().memory.recallMinRelevance ?? 0, recencyHalfLifeDays: getConfig().memory.recallHalfLifeDays ?? 14, allowSeen: /(看了|刷到|刷了|贴吧|抖音|b站|视频|逛|看什么)/.test(String(query || '')), allowAboutOnly: agreementQuery, preferPersonal: prefer, period: period ?? pastWindow(query, viewNow || Date.now(), memoryCfg.recallTriggers), now: viewNow || undefined, about, onlyAbout, requireAbout, gistChatId: /^(private|group):/.test(id) && (!id.startsWith('group:') || getConfig().memory.groupMemory !== false) ? id : '', ownerScope: !socialScope, scopeChatId: socialScope ? id : '', groupChatId: getConfig().memory.groupMemory !== false && id === groupChatId && id.startsWith('group:') ? id : '', includeGroup: getConfig().memory.groupMemory !== false && includeGroup && ownerPrivate, excludeAbout: excluded, rrf: getConfig().memory.searchRrf !== false, assoc: assocOn, assocLimit: memoryCfg.assoc?.recall ?? ASSOC_RECALL_LIMIT, assocHops: memoryCfg.assoc?.hops ?? ASSOC_HOPS, assocHopDecay: memoryCfg.assoc?.hopDecay ?? ASSOC_HOP_DECAY, assocMap: assocOn ? (load().assoc || null) : null }
     const idx = index()
     // 查询结束到真正回忆之间，记忆可能刚被改写、忘掉或关闭向量检索。
     const valid = Array.isArray(vectorHits) && vectorHits.length && vector && typeof vector.validIds === 'function' ? new Set(vector.validIds(idx.docs.map((d) => d.it))) : null
@@ -4087,6 +4100,28 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
     // 只读向量接口，给「记忆中枢 / 星图」这类扩展用（没开向量检索时是 null）
     vector,
     add, addEvent, recentEvents, update, remove, restore, recall, recallAsync, contextFor, recentContextFor, speakerContextFor, consolidate, tick, topicScore, compressDetails, importCandidates, importCommit,
+    // 一条记忆的来龙去脉：现在的说法、被改过几次、什么时候开始/结束有效。
+    // update() 会把旧说法塞进 m.history（最多留 3 条），这里只读不改。
+    history: (id) => {
+      const m = load().items.find((x) => String(x.id) === String(id || ''))
+      if (!m) return null
+      return {
+        id: m.id,
+        text: m.text,
+        at: m.at,
+        about: m.about || '',
+        aboutName: m.aboutName || '',
+        chatId: m.chatId || '',
+        kind: m.kind || '',
+        tier: m.tier,
+        importance: m.importance,
+        supersededBy: m.supersededBy || null,
+        invalidAt: m.invalidAt || null,
+        validFrom: validFromOf(m) || null,
+        validUntil: validUntilOf(m) || null,
+        revisions: (m.history || []).map((h) => ({ ...h })),
+      }
+    },
     deletePerson, setNoMemory, remembers, isAcquainted,
     personaOverview, personaGraph, platformStats, recommendations, personaPerson, personaNotes, savePersonaPerson, personTags, dislikes, chats, saveChat, gists, timeline, deleteGist, saveRelation, deleteRelation, lookupPerson, lookupChat,
     profiles: () => { const s = load(); return Object.entries(s.profiles || {}).map(([qq, p]) => ({ qq, ...p })).sort((a, b) => b.at - a.at) },
