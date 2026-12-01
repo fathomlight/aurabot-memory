@@ -12,12 +12,13 @@
 git clone https://github.com/fathomlight/aurabot-memory.git
 cd aurabot-memory
 
-node examples/demo.mjs        # 记事 + 想起
-node examples/host-demo.mjs   # 造聊天流水，跑「每日整理」
-node examples/api-check.mjs   # 19 项接口体检
+node examples/demo.mjs          # 记事 + 想起
+node examples/host-demo.mjs     # 造聊天流水，跑「每日整理」
+node examples/asof-history.mjs  # 按日期回忆 + 变更留痕
+node examples/api-check.mjs     # 19 项接口体检，失败退出码 1
 ```
 
-三个脚本都不联网、不调真模型，数据落在 `examples/data*` 下，删掉就重来。
+这些脚本都不联网、不调真模型，数据落在 `examples/data*` 下，删掉就重来。
 
 `demo.mjs` 是最小可用骨架：建 store、记两条、按相关度取回。要接到自己的项目，从这里改。
 
@@ -171,7 +172,7 @@ store.add({
   tags, importance,     // 0~1
   source,               // 'tool' | 'event' | 'panel' | 'import' ...
   kind,                 // 'seen'（看过的）| 'gist' | 'fact' ...
-  tier,                 // 1~3，事实档位；不填按规则推断
+  tier,                 // 事实档位，见下表；不填按规则推断
   validFrom, validUntil,// 事实有效期，'YYYY-MM-DD'
   speaker, status,      // fact / hearsay / guess
   confidence,
@@ -181,6 +182,19 @@ store.update(id, patch)                      // → { ok, message }
 store.remove(id)                             // 删
 store.restore(id)                            // 从墓碑恢复
 ```
+
+档位（`tier`）是保留期，不是重要度——编号是历史沿革，别按大小理解：
+
+| tier | 含义 | 默认保留 |
+|---|---|---|
+| 4 | 短暂 | 1 天 |
+| 1 | 琐碎 | 7 天 |
+| 5 | 小事 | 15 天 |
+| 2 | 一般 | 30 天 |
+| 3 | 重要 | 90 天 |
+| 0 | 永久 | 不自动到期 |
+
+`tierDays` 可以覆盖天数。压缩会保护 tier 3 和 importance ≥ 0.75 的条目，不管是哪个编号。
 
 ### 读取与召回
 
@@ -340,8 +354,8 @@ store.expand('3b9e01ac')
 
 剩下的，按「值不值得动」排：
 
-1. **拆 `memory.js`（4220 行 / 247 KB）——不建议动。** 它靠闭包共享状态，拆文件要么传一堆参数，要么造一个上帝对象。现在的分界线是对的：核心一个文件，落盘、向量、星图、规则各自独立。
-2. **补自动化测试——值得做。** 现在 `api-check.mjs` 是手跑的。把它改成断言式（失败 `process.exit(1)`）就能进 CI。
+1. **拆 `memory.js`（4109 行 / 251 KB）——不建议动。** 它靠闭包共享状态，拆文件要么传一堆参数，要么造一个上帝对象。现在的分界线是对的：核心一个文件，落盘、向量、星图、规则各自独立。
+2. **自动化测试——已经能进 CI。** `api-check.mjs` 是断言式的，失败 `process.exit(1)`，挂到 GitHub Actions 上就行；缺的是更细的单测和覆盖率。
 3. **类型声明 `index.d.ts`——值得做。** 对手写 JS 接入的人帮助很大，尤其 `chat` 和配置对象。
 4. **`load()` 的整库视图——已经优化过了。** 有内存视图 + 文件指纹缓存，同一进程里不重复读表。别再加一层。
 5. **示例重复代码——已经抽掉了。** 三个示例共用 `host-stub.mjs`，改宿主只改一处。
