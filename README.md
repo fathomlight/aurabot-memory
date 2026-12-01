@@ -93,15 +93,16 @@ hub.speakersOf(sessionId) // 群聊里当前谁在说话（可选）
 
 ## 跑起来看看
 
-三个脚本，从小到大：
+四个脚本，从小到大：
 
 ```bash
-node examples/demo.mjs        # 记事 + 想起，不接任何宿主
-node examples/host-demo.mjs   # 造两天聊天流水 + 假模型，跑通「每日整理」
-node examples/api-check.mjs   # 把对外接口挨个点一遍，接新宿主前先跑这个
+node examples/demo.mjs          # 记事 + 想起，不接任何宿主
+node examples/host-demo.mjs     # 造两天聊天流水 + 假模型，跑通「每日整理」
+node examples/asof-history.mjs  # 按日期回忆 + 变更留痕
+node examples/api-check.mjs     # 把对外接口挨个点一遍，接新宿主前先跑这个
 ```
 
-`demo.mjs` 往 `examples/data/memory.json` 记两条，按相关度召回，再列出来，连跑两次不会重复记。
+`demo.mjs` 往 `examples/data/` 里的 `memory.sqlite` 记两条，按相关度召回，再列出来，连跑两次不会重复记。
 
 `host-demo.mjs` 造一段「我妈下周三生日，想买按摩椅」的聊天，让整理把它变成一条带时间、带档位的长期记忆；再跑一次是 0 条新增。
 

@@ -15,8 +15,8 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir } from '../core/store.js'
 
-const DEFAULT_NAME = '助手'
-const DEFAULT_BODY = '你是「助手」，一个说话简短、不说套话的陪伴者。'
+const DEFAULT_NAME = '大肥鱼'
+const DEFAULT_BODY = '你是「大肥鱼」，一个说话简短、不说套话的陪伴者。'
 
 const dir = () => dataDir('personas')
 const safeId = (id) => String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)
@@ -77,7 +77,8 @@ export function selfName(cfg) {
 
 // 改过名的，把旧称填进来：['旧名A', '旧名B']。
 // 只用于识别历史记忆里「这是她自己说的话」，不注入提示词。
-const FORMER_NAMES = []
+// 大肥鱼是默认自称；肥鱼、鱼鱼是她用过的旧称，留着认历史记忆。
+const FORMER_NAMES = ['肥鱼', '鱼鱼']
 
 export function selfNames(cfg) {
   return [...new Set([selfName(cfg), ...FORMER_NAMES])]
